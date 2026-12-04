@@ -1,0 +1,30 @@
+# Copy to `private_cluster.yaml` (gitignored) and populate with your cluster & model settings.
+
+cluster:
+  slurm_account: "your-slurm-account"
+  partition: "your-gpu-partition"
+  gpus_per_node: 8
+  rl_nodes: 24               # 8 vLLM rollout nodes (64 GPUs) + 16 Megatron learner nodes (128 GPUs)
+  sft_nodes: 8
+  sdg_nodes: 4
+
+paths:
+  pdf_corpus_dir: "/path/to/shared/storage/datasets/pdf-corpus"
+  eval_bank_jsonl: "/path/to/shared/storage/datasets/gdp_pdf/eval.jsonl"
+  eval_docs_dir: "/path/to/shared/storage/datasets/gdp_pdf/docs"
+  base_vlm_hf: "/path/to/shared/storage/checkpoints/base-vlm-hf"
+  runs_root: "/path/to/shared/storage/runs/adaptive-grpo"
+
+models:
+  teacher:
+    api_base: "${oc.env:TEACHER_API_BASE}"
+    api_key_env: "TEACHER_API_KEY"
+    model: "your-teacher-vlm"
+  verifier:
+    api_base: "${oc.env:VERIFIER_API_BASE}"
+    api_key_env: "VERIFIER_API_KEY"
+    model: "your-source-verifier-vlm"
+  judge:
+    api_base: "${oc.env:JUDGE_API_BASE}"
+    api_key_env: "JUDGE_API_KEY"
+    model: "your-rubric-judge-model"

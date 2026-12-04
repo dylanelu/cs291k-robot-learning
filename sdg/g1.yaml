@@ -1,0 +1,72 @@
+# Adaptive curriculum task generator settings (Stage 2 outer loop: mu_k = G(pi_{k-1})).
+# Model endpoints and API keys are loaded from `private_cluster.yaml` / `private.env`.
+
+documents:
+  max_pages: 90
+
+assign:
+  seed: 1
+  tasks_per_document: 3
+
+probe:
+  prompt: sdg/prompts/1-probe-questions.yaml
+  sweeps:
+    - [2, 8]          # <= 2 pages  -> 8 sweeps
+    - [20, 12]        # <= 20 pages -> 12 sweeps
+    - [null, 14]      # > 20 pages  -> 14 sweeps
+  min_parts: 3
+  skip_skills: [format]
+  answers: 4          # student rollouts per sweep
+  min_tries: 2
+  answer_characters: 14000
+
+prompt_sets:
+  adaptive:
+    author_prompt: sdg/prompts/2-generate-simple.yaml
+    mine_prompt: sdg/prompts/5-mine.yaml
+    use_domain_skills: true
+    use_probe_misses: true
+    use_rollout_mining: true
+  simple:
+    author_prompt: sdg/prompts/2-generate-simple.yaml
+    use_domain_skills: false
+    use_probe_misses: false
+    use_rollout_mining: false
+
+author:
+  max_attempts: 3
+
+validator:
+  min_criteria: 3
+  max_criteria: 20
+  max_avoid: 4
+  max_checked_numbers: 60
+
+verify:
+  only_sized: true
+  min_supported_criteria: 3
+
+student:
+  answers: 4          # 4 profiling rollouts per task from pi_{k-1}
+
+judge:
+  protocol: gym-judge
+  prompt: gym/judge_prompt.txt
+  alpha: 0.50         # r_alpha = 0.5 * Strict + 0.5 * Mean
+
+criteria:
+  enabled: [verified, sized, student_not_always, student_varies]
+  student_min_failing_answers: 1
+  reward_spread:
+    measure: range
+    minimum: 0.01
+
+selection:
+  count: 1646
+  seed: 1
+  max_tasks_per_document: 2
+
+sampling:
+  teacher: {temperature: 1.0, top_p: 0.95, reasoning_effort: high, max_tokens: 65536}
+  verifier: {reasoning_effort: high, max_completion_tokens: 32768}
+  judge: {reasoning_effort: medium, max_completion_tokens: 8192}

@@ -1,0 +1,210 @@
+# Native NeMo-RL async GRPO configuration for rubric-rewarded long-PDF report generation.
+# Runtime paths, checkpoints, and judge API credentials are supplied via `private.env`
+# and `rl/run_grpo.slurm` (never committed to git).
+
+grpo:
+  num_prompts_per_step: 32
+  num_generations_per_prompt: 8
+  val_num_generations_per_prompt: 1
+  max_rollout_turns: 1
+  max_num_epochs: 10
+  max_num_steps: 80
+  adv_estimator:
+    name: grpo
+    normalize_rewards: false             # Leave-one-out without group std scaling (Dr. GRPO)
+    use_leave_one_out_baseline: true
+  val_period: 20
+  val_start_at: -1
+  val_at_start: false
+  val_at_end: true
+  overlong_filtering: true               # Drop rollouts that hit the 32K output cap from loss
+  advantage_clip_low: -50
+  advantage_clip_high: 50
+  val_batch_size: 16
+  seed: 42
+  async_grpo:
+    enabled: true
+    max_trajectory_age_steps: 1
+    max_generation_failures: 0
+    in_flight_weight_updates: true
+    recompute_kv_cache_after_weight_updates: false
+  batch_multiplier: 1
+  use_dynamic_sampling: false
+  reward_shaping:
+    enabled: false
+  reward_scaling:
+    enabled: false
+  seq_logprob_error_threshold: 2
+  zero_variance_prompt_filtering: false
+
+loss_fn:
+  reference_policy_kl_penalty: 0         # No KL penalty
+  reference_policy_kl_type: k3
+  ratio_clip_min: 0.2                    # 1 - eps_- = 0.80
+  ratio_clip_max: 0.28                   # 1 + eps_+ = 1.28 (asymmetric DAPO clip)
+  use_on_policy_kl_approximation: true
+  use_importance_sampling_correction: true
+  sequence_level_importance_ratios: false
+  token_level_loss: false                # Per-answer length normalization
+  truncated_importance_sampling_ratio: 2.0
+  truncated_importance_sampling_type: tis
+  truncated_importance_sampling_ratio_min: 0.5
+
+checkpointing:
+  enabled: true
+  checkpoint_dir: ${oc.env:OUT_DIR,/runs/rl/checkpoints}
+  metric_name: val:total_reward/mean
+  higher_is_better: true
+  keep_top_k: 4
+  save_period: 20
+  checkpoint_must_save_by: 00:03:30:00
+  save_optimizer: true
+
+policy:
+  model_name: ${oc.env:INIT_CKPT,/checkpoints/pi_0}
+  tokenizer:
+    name: ${policy.model_name}
+    chat_template: ${policy.model_name}/chat_template.jinja
+  train_global_batch_size: 256           # 32 tasks x 8 rollouts
+  train_micro_batch_size: 1
+  generation_batch_size: 32
+  logprob_batch_size: 1
+  max_total_sequence_length: 262144
+  precision: bfloat16
+  logprob_chunk_size: 2048
+  max_grad_norm: 1.0
+  is_vlm: true
+
+  megatron_cfg:
+    enabled: true
+    train_iters: ${grpo.max_num_steps}
+    checkpoint:
+      async_save: true
+    empty_unused_memory_level: 2
+    activation_checkpointing: true
+    bias_activation_fusion: false
+    tensor_model_parallel_size: 8
+    expert_tensor_parallel_size: 1
+    expert_model_parallel_size: 16
+    pipeline_model_parallel_size: 1
+    context_parallel_size: 8
+    pipeline_dtype: ${policy.precision}
+    sequence_parallel: true
+    freeze_moe_router: true
+    freeze_vision_model: true
+    freeze_vision_projection: true
+    freeze_sound_encoder: true
+    freeze_sound_projection: true
+    moe_router_dtype: fp32
+    moe_router_load_balancing_type: none
+    moe_aux_loss_coeff: 0.0
+    moe_permute_fusion: true
+    moe_token_dispatcher_type: alltoall
+    apply_rope_fusion: true
+    defer_fp32_logits: true
+    optimizer:
+      optimizer: adam
+      lr: 1.0e-06
+      min_lr: 1.0e-06
+      weight_decay: 0.0
+      bf16: true
+      params_dtype: float32
+      adam_beta1: 0.9
+      adam_beta2: 0.99
+      adam_eps: 1.0e-08
+      clip_grad: ${policy.max_grad_norm}
+      use_distributed_optimizer: true
+      use_precision_aware_optimizer: true
+    scheduler:
+      lr_decay_style: constant
+      lr_warmup_iters: 5
+      lr_warmup_init: 1.0e-07
+
+  sequence_packing:
+    enabled: true
+    train_mb_tokens: ${mul:${policy.max_total_sequence_length}, ${policy.train_micro_batch_size}}
+    logprob_mb_tokens: ${mul:${policy.max_total_sequence_length}, ${policy.logprob_batch_size}}
+    algorithm: modified_first_fit_decreasing
+    microbatch_order: largest_first
+    sequence_length_round: 64
+
+  generation:
+    backend: vllm
+    max_new_tokens: 32768
+    temperature: 1.0
+    top_p: 1.0
+    vllm_cfg:
+      async_engine: true
+      kv_cache_dtype: auto
+      precision: ${policy.precision}
+      tensor_parallel_size: 2
+      pipeline_parallel_size: 1
+      expert_parallel_size: 1
+      gpu_memory_utilization: 0.8
+      max_model_len: ${policy.max_total_sequence_length}
+      expose_http_server: true
+      enable_prefix_caching: false
+      logprobs_mode: raw_logprobs
+    vllm_kwargs:
+      limit_mm_per_prompt:
+        image: 60
+      max_num_batched_tokens: 8192
+      max_num_seqs: 8
+      attention_backend: FLASH_ATTN
+      enable_chunked_prefill: true
+    colocated:
+      enabled: false                     # Disaggregated rollout pool (8 nodes / 64 GPUs)
+      resources:
+        gpus_per_node: 8
+        num_nodes: 8
+
+data:
+  max_input_seq_length: 229376
+  shuffle: true
+  num_workers: 1
+  train:
+    data_path: ${oc.env:TASK_POOL,/rl-data/mu_round_1.gym.jsonl}
+    repeat: 1
+  validation:
+    data_path: ${oc.env:VAL_POOL,/rl-data/val.gym.jsonl}
+  default:
+    dataset_name: NemoGymDataset
+    env_name: nemo_gym
+    processor: nemo_gym_data_processor
+
+env:
+  should_use_nemo_gym: true
+  should_log_nemo_gym_responses: true
+  should_mask_flagged_samples: true
+  nemo_gym:
+    port_range_low: 5000
+    port_range_high: 5999
+    config_paths:
+      - responses_api_models/vllm_model/configs/vllm_model_for_training.yaml
+      - gym/gdp_pdf.yaml
+    policy_max_input_tokens: 229376
+    skip_venv_if_present: true
+    pad_dynamic_image_shapes: true
+    gdp_pdf:
+      resources_servers:
+        gdp_pdf:
+          rubric_grading: individual
+          reward_mode: mixed
+          mixed_reward_alpha: 0.5        # r_alpha = 0.5 * Strict + 0.5 * Mean
+          judge_endpoint_max_concurrency: 128
+
+logger:
+  log_dir: ${oc.env:OUT_DIR,/runs/rl/logs}
+  wandb_enabled: true
+  tensorboard_enabled: true
+  monitor_gpus: true
+  wandb:
+    project: ${oc.env:WANDB_PROJECT,adaptive-rubric-rl}
+    entity: ${oc.env:WANDB_ENTITY,null}
+    name: grpo-adaptive-round
+
+cluster:
+  gpus_per_node: 8
+  num_nodes: 24                          # 8 rollout nodes + 16 Megatron learner nodes (192 GPUs)
+  master_port_range_low: 1400
+  master_port_range_high: 1999

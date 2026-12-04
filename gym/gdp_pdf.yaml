@@ -1,0 +1,38 @@
+# NeMo-Gym environment configuration for rubric-rewarded long-PDF report generation.
+# Used both inside NeMo-RL async GRPO (`env.nemo_gym`) and standalone GDP.pdf evaluation.
+config_paths:
+  - resources_servers/gdp_pdf/configs/gdp_pdf.yaml
+
+skip_venv_if_present: true
+port_range_low: 20000
+port_range_high: 29999
+
+gdp_pdf_simple_agent:
+  responses_api_agents:
+    gdp_pdf_agent:
+      documents_base_dir: ${oc.env:DATA_ROOT,/data/pdf-corpus}
+      include_images: true
+      include_text: true
+      strip_images_from_output: false
+
+judge_model:
+  responses_api_models:
+    openai_model:
+      openai_base_url: ${oc.env:JUDGE_API_BASE}
+      openai_api_key: ${oc.env:JUDGE_API_KEY}
+      openai_model: ${oc.env:JUDGE_MODEL_NAME,rubric-judge}
+      max_concurrent_requests: 128
+
+gdp_pdf:
+  resources_servers:
+    gdp_pdf:
+      rubric_grading: individual
+      reward_mode: mixed
+      mixed_reward_alpha: 0.5            # r_alpha = 0.5 * Strict + 0.5 * Mean
+      judge_prompt_path: gym/judge_prompt.txt
+      judge_endpoint_max_concurrency: 128
+      judge_chat_create_params:
+        messages: []
+        reasoning_effort: medium
+        max_tokens: null
+        max_completion_tokens: 16384

@@ -1,0 +1,86 @@
+# Stage 1: Behavior Cloning (SFT) warm-start on all-pass teacher traces -> pi_0.
+# NeMo AutoModel VLM fine-tuning recipe for whole-PDF multimodal inputs.
+recipe: FinetuneRecipeForVLM
+
+step_scheduler:
+  global_batch_size: 8
+  local_batch_size: 1
+  num_epochs: 1
+  ckpt_every_steps: 200
+  save_checkpoint_every_epoch: true
+
+dist_env:
+  backend: nccl
+  timeout_minutes: 30
+
+rng:
+  _target_: nemo_automodel.components.training.rng.StatefulRNG
+  seed: 42
+  ranked: true
+
+model:
+  _target_: nemo_automodel.NeMoAutoModelForImageTextToText.from_pretrained
+  pretrained_model_name_or_path: ${oc.env:BASE_MODEL_PATH,/checkpoints/base-vlm-hf}
+  dtype: bfloat16
+  attn_implementation: sdpa
+
+processor:
+  _target_: transformers.AutoProcessor.from_pretrained
+  pretrained_model_name_or_path: ${model.pretrained_model_name_or_path}
+  padding_side: right
+
+distributed:
+  strategy: fsdp2
+  dp_size: none
+  tp_size: 1
+  cp_size: 8
+  multimodal:
+    vision:
+      frame_sharding:
+        enabled: true
+  activation_checkpointing: true
+  mp_policy:
+    _target_: torch.distributed.fsdp.MixedPrecisionPolicy
+    param_dtype: bfloat16
+    reduce_dtype: float32
+    output_dtype: bfloat16
+    cast_forward_inputs: true
+
+loss_fn:
+  _target_: nemo_automodel.components.loss.linear_ce.FusedLinearCrossEntropy
+
+dataset:
+  path: ${oc.env:SFT_DATA,/data/sft/all_pass_traces.jsonl}
+  max_seq_length: 262144
+  assistant_tokens_only: true
+
+dataloader:
+  _target_: torchdata.stateful_dataloader.StatefulDataLoader
+  num_workers: 2
+  persistent_workers: true
+  pin_memory: true
+
+optimizer:
+  _target_: torch.optim.AdamW
+  lr: 1.0e-6
+  betas: [0.9, 0.95]
+  eps: 1.0e-8
+  weight_decay: 0.1
+
+lr_scheduler:
+  lr_decay_style: constant
+  warmup_examples: 320
+
+clip_grad_norm:
+  max_norm: 1.0
+
+freeze_config:
+  freeze_vision_tower: true
+  freeze_audio_tower: true
+  freeze_language_model: false
+
+checkpoint:
+  enabled: true
+  output_dir: ${oc.env:OUT_CKPT,/runs/sft/pi_0}
+  model_save_format: safetensors
+  save_consolidated: every

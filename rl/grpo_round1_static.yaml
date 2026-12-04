@@ -1,0 +1,20 @@
+# Static simple-recipe RL baseline (overrides `rl/grpo_nemo_rl.yaml`).
+# Identical RL recipe to `grpo_round1_adaptive.yaml`; only the task pool differs
+# (generated via `sdg/run_sdg.slurm` with MODE=simple and filtered to sometimes-solved on pi_0).
+defaults: grpo_nemo_rl.yaml
+
+grpo:
+  max_num_steps: 80
+  overlong_filtering: true
+
+policy:
+  megatron_cfg:
+    train_iters: 80
+
+checkpointing:
+  save_period: 20
+
+logger:
+  wandb:
+    name: grpo-static-simple-baseline
+    tags: [nemo-rl, nemo-gym, async-grpo, static-simple, mixed-50-50, individual-judge, 192gpu]

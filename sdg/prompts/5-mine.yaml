@@ -1,0 +1,37 @@
+# Step 4 (Extend / Mine): read pi_{k-1}'s four profiled answers against the PDF
+# and convert verified unsupported claims or omissions into new rubric criteria.
+user: |-
+  Below are a request about the attached document ({pages}), the rubric
+  its answers are graded with, and answers to it written by one assistant.
+  The document's page images and its extracted text are attached. After
+  each answer come the numbers of the rubric criteria it failed.
+
+  <request>
+  {request}
+  </request>
+
+  <rubric>
+  {rubric}
+  </rubric>
+
+  {answers}
+
+  ## Findings
+
+  Read each answer against the document and list what it got wrong that
+  no criterion above already checks. There are two types of finding:
+  - unsupported: a statement in an answer that the document contradicts
+    or does not support (wrong value, wrong row/period/unit, unsupported
+    rule or over-reach beyond what the document states).
+  - omission: something the request explicitly asks for and the document
+    states, which an answer left out or gave incompletely.
+
+  Check every finding against the pages before listing it, and cite the
+  1-based physical PDF pages that settle it.
+
+  ## Criteria
+
+  {limits} Convert the most consequential findings into clear binary rubric
+  criteria (one criterion per finding, self-contained so an individual
+  judge can score it with only the request, answer, and criterion).
+  Return JSON with `findings` and `criteria`.

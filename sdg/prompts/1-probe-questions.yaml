@@ -1,0 +1,33 @@
+# Step 1 (Probe): teacher generates broad sweep questions over tables, charts,
+# drawings, and cross-page rules to locate pages where pi_{k-1} misreads content.
+user: |-
+  You are preparing to find where an assistant goes wrong when it works
+  with the attached document ({domain}; {document_type}; {pages}). Its page
+  images and its extracted text are attached.
+
+  Write sweep questions. A sweep asks the assistant to go through a whole
+  table, chart, drawing, map, form or section and return everything of one
+  kind, or a result built from all of it. One slip anywhere in the sweep
+  shows, so sweeps find weaknesses that single lookups do not. Typical forms:
+  - "List every ___ with its ___." (all rows of a table, all callouts on a
+    drawing, all labelled areas on a map, all ticked boxes on a form)
+  - "Read off the value of ___ at every ___." (every point of a line, every
+    bar of a series, every gridline crossing)
+  - "Add up all the ___." / "What is the total of ___ across ___?"
+  - "Count every ___." (symbols on a plan, rows meeting a condition)
+  - "For each ___, give ___ and say whether ___."
+
+  Where to aim:
+  - Complex images first: dense or image-only tables, charts with several
+    series, drawings and diagrams with many callouts, maps, filled-in forms.
+  - Cross-page relationships: sets whose members sit on different pages,
+    values joined across two tables, or a rule applied across sheets.
+  - Cover these skills:
+  {skills}
+
+  Each sweep must be self-contained, have 10 to 30 exact verifiable parts
+  where the document allows, exclude boilerplate/contact details, and include
+  exact reference values verified directly from the pages.
+
+  Write about {count} sweeps. Return JSON only:
+  {"questions": [{"skill": "...", "question": "...", "needs_image": true, "parts": [{"item": "...", "value": "...", "page": 1}]}]}

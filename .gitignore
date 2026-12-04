@@ -1,0 +1,20 @@
+# Private cluster configuration & credentials (never commit)
+private.env
+private_cluster.yaml
+.env
+
+# Datasets, checkpoints, rollouts, and Slurm logs
+data/
+outputs/
+checkpoints/
+logs/
+*.jsonl
+*.parquet
+*.pdf
+
+# Python / caches
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+wandb/
